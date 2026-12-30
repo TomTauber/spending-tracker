@@ -87,6 +87,19 @@ export function bucketMonth(state, bucket, month, extra) {
   };
 }
 
+/** What is left across every bucket that has a limit. Overspending in one lowers the total. */
+export function monthLeft(state, month) {
+  let left = 0;
+  let available = 0;
+  for (const name of state.buckets) {
+    const b = bucketMonth(state, name, month);
+    if (b.left === null) continue;
+    left += agorot(b.left);
+    available += agorot(b.limit) + agorot(b.received);
+  }
+  return { left: left / 100, available: available / 100, over: left < 0 };
+}
+
 export function monthTotals(state, month) {
   const t = { spent: 0, received: 0, lost: 0 };
   for (const e of state.entries) {

@@ -32,9 +32,10 @@ Plain HTML, CSS and JavaScript. No framework, no build step.
 
 ## Use it
 
-- **Log a purchase:** type the amount, tap the bucket. **Add note** and **Undo** appear for a few seconds.
-- **Extra or lost money:** type the amount, tap **Received** or **Lost**, then the bucket (or no bucket).
-- **Open a bucket:** tap it with no amount typed. Change its limit, set the amount spent, or tap an entry to edit or delete it.
+- **Log a purchase:** tap the bucket, type the amount, tap **Save**. **Add note** and **Undo** appear for a few seconds. To cancel, swipe the pad down or tap outside it.
+- **Extra money:** the same, with **Received** selected.
+- **Lost money, or money with no bucket:** log it, tap **Add note**, then change **Kind** or **Bucket**.
+- **Open a bucket:** tap it, then **Entries**. Change its limit, set the amount spent, or tap an entry to edit or delete it.
 - **Past months:** tap **History**.
 
 Extra money can go in as **Received** in a bucket or as a higher limit. Use one, not both, or it counts twice.

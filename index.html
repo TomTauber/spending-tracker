@@ -10,12 +10,12 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Spending">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="theme-color" content="#dbe5f8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0c1534" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1015" media="(prefers-color-scheme: dark)">
   <title>Spending</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -24,25 +24,32 @@
     <header class="top">
       <h1 id="home-title"></h1>
       <nav>
-        <a href="#/month">History</a>
-        <a href="#/settings">Settings</a>
+        <a href="#/month" aria-label="History">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2"/></svg>
+        </a>
+        <a href="#/settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg>
+        </a>
       </nav>
     </header>
     <p id="home-status" class="status" role="status"></p>
-    <div id="rows" class="rows"></div>
-    <section class="till" aria-label="Log an amount">
-      <div class="strip">
-        <div id="entry-line" class="entry-line">
-          <div id="types" class="types" role="group" aria-label="Kind of entry"></div>
-          <output id="amount" class="amount"></output>
-        </div>
-        <div id="home-flash" class="flash" role="status" hidden></div>
-      </div>
-      <div id="keys" class="keys"></div>
-    </section>
+    <div id="rows" class="cards"></div>
   </main>
   <main id="page" class="page" hidden></main>
-  <div id="page-flash" class="flash floating" role="status" hidden></div>
+  <div id="flash" class="flash" role="status" hidden></div>
+
+  <dialog id="sheet" class="pad" aria-labelledby="sheet-name" tabindex="-1">
+    <header>
+      <button id="sheet-cancel" type="button">Cancel</button>
+      <h2 id="sheet-name" dir="auto"></h2>
+      <a id="sheet-entries">Entries</a>
+    </header>
+    <output id="amount" class="amount"></output>
+    <p id="after" class="after"></p>
+    <div id="types" class="types" role="group" aria-label="Kind of entry"></div>
+    <div id="keys" class="keys"></div>
+    <button id="sheet-save" type="button" class="btn main">Save</button>
+  </dialog>
   <dialog id="dialog"></dialog>
   <noscript>This app needs JavaScript.</noscript>
 </body>

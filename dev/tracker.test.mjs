@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyOps, bucketMonth, lastDay, limitFor, money, monthTotals, parseAmount, shiftMonth } from '../logic.js';
+import { applyOps, bucketMonth, lastDay, limitFor, money, monthLeft, monthTotals, parseAmount, shiftMonth } from '../logic.js';
 import { loadScript } from './fake-google.mjs';
 
 const entry = (o) => ({ id: 'id-aaaaaa', date: '2026-12-30', amount: 40, bucket: 'Food', type: 'Spent', note: '', ...o });
@@ -37,6 +37,16 @@ test('left, over, received, lost, adjustment and a new month', () => {
   assert.equal(bucketMonth(s, 'Food', '2026-12', entry({ amount: 500 })).over, true);
   assert.equal(bucketMonth(s, 'Food', '2027-01').left, 400);
   assert.deepEqual(monthTotals(s, '2026-12'), { spent: 30.3, received: 109, lost: 50 });
+});
+
+test('total left: over counts against it, buckets without a limit do not', () => {
+  const s = {
+    buckets: ['Food', 'Fun', 'Everything else'],
+    limits: [{ bucket: 'Food', limit: 400, from: '2026-12', once: false }, { bucket: 'Fun', limit: 100, from: '2026-12', once: false }],
+    entries: [entry({ amount: 450.5 }), entry({ amount: 20, bucket: 'Fun', type: 'Received' }), entry({ amount: 999, bucket: 'Everything else' })],
+  };
+  assert.deepEqual(monthLeft(s, '2026-12'), { left: 69.5, available: 520, over: false });
+  assert.equal(monthLeft({ ...s, entries: [entry({ amount: 600 })] }, '2026-12').over, true);
 });
 
 test('limits: one month only, from now on, history kept; app and script agree', () => {

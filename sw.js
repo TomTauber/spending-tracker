@@ -1,6 +1,6 @@
 // Keeps a copy of the app itself so it opens instantly and works offline.
 // Calls to the Google Sheet never pass through here.
-const CACHE = 'spending-shell-v1';
+const CACHE = 'spending-shell-v2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

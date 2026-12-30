@@ -1,6 +1,6 @@
 import { API_URL } from './config.js';
 import {
-  applyOps, bucketMonth, entriesIn, lastDay, limitFor, money, monthOf, monthTotals, parseAmount, shiftMonth, today,
+  applyOps, bucketMonth, entriesIn, lastDay, limitFor, money, monthLeft, monthOf, monthTotals, parseAmount, shiftMonth, today,
 } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,6 +17,21 @@ function h(tag, props, ...children) {
   }
   el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
   return el;
+}
+
+const ICONS = {
+  left: 'M15 5l-7 7 7 7',
+  right: 'M9 5l7 7-7 7',
+  erase: 'M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5',
+};
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
 }
 
 /* ---------- What the phone remembers ---------- */
@@ -134,109 +149,192 @@ function clearFlash() {
   renderFlash();
 }
 function renderFlash() {
-  const onHome = !$('home').hidden;
-  $('entry-line').hidden = onHome && !!flashNow;
-  for (const [el, here] of [[$('home-flash'), onHome], [$('page-flash'), !onHome]]) {
-    el.hidden = !(flashNow && here);
-    el.replaceChildren();
-    if (el.hidden) continue;
-    el.append(
-      h('p', null, flashNow.text),
-      h('div', null, flashNow.actions.map(([label, run]) =>
-        h('button', { type: 'button', onclick: () => { clearFlash(); run(); } }, label))),
-    );
-  }
+  const el = $('flash');
+  el.hidden = !flashNow;
+  el.replaceChildren();
+  if (!flashNow) return;
+  el.append(
+    h('p', null, flashNow.text),
+    h('div', null, flashNow.actions.map(([label, run]) =>
+      h('button', { type: 'button', onclick: () => { clearFlash(); run(); } }, label))),
+  );
 }
 
-/* ---------- Home: type an amount, tap a bucket ---------- */
+/* ---------- Home: one card per bucket ---------- */
 
 const NO_BUCKET = '';
+const cards = new Map();
+
+function renderHome() {
+  const s = state();
+  const month = monthOf(today());
+  const total = monthLeft(s, month);
+
+  $('home-title').replaceChildren(money(Math.abs(total.left)), h('small', null, total.over ? 'over this month' : 'left this month'));
+  $('home-title').classList.toggle('is-over', total.over);
+  $('home-status').textContent = statusText();
+
+  for (const [name, card] of cards) if (!s.buckets.includes(name)) { card.remove(); cards.delete(name); }
+  s.buckets.forEach((name, i) => {
+    let card = cards.get(name);
+    if (!card) {
+      card = h('button', { type: 'button', class: 'card', 'aria-haspopup': 'dialog', onclick: () => openSheet(name) },
+        h('span', { class: 'name', dir: 'auto' }, name),
+        h('span', { class: 'sum' }),
+        h('small'),
+        h('span', { class: 'bar' }, h('span')));
+      cards.set(name, card);
+    }
+    if ($('rows').children[i] !== card) $('rows').insertBefore(card, $('rows').children[i] || null);
+
+    const b = bucketMonth(s, name, month);
+    const [, sum, under, bar] = card.children;
+    const limit = `${money(b.limit ?? 0)}${b.received ? ` + ${money(b.received)} received` : ''}`;
+    sum.textContent = b.left === null ? money(b.spent) : b.over ? `${money(-b.left)} over` : money(b.left);
+    under.textContent = b.left === null ? 'spent, no limit' : b.over ? `limit ${limit}` : `left of ${limit}`;
+    card.classList.toggle('over', b.over);
+    bar.hidden = b.left === null;
+    const used = b.over ? 1 : b.limit + b.received > 0 ? 1 - b.share : 0;
+    bar.firstChild.style.setProperty('--used', used);
+  });
+}
+
+/* ---------- The number pad that slides up ---------- */
+
+const sheet = $('sheet');
+let bucket = null; // the bucket being logged to while the pad is open
 let typed = '';
 let kind = 'Spent';
-const rowEls = new Map();
+let closing = false;
+let openedAt = 0;
 
-for (const t of ['Spent', 'Received', 'Lost']) {
-  $('types').append(h('button', { type: 'button', 'data-type': t, onclick: () => { kind = t; renderHome(); } }, t));
+for (const [type, label] of [['Spent', 'Spend'], ['Received', 'Received']]) {
+  $('types').append(h('button', { type: 'button', 'data-type': type, onclick: () => { kind = type; renderSheet(); } }, label));
 }
-for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫']) {
-  $('keys').append(h('button', { type: 'button', 'aria-label': k === '⌫' ? 'Delete digit' : k, onclick: () => press(k) }, k));
+for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'erase']) {
+  $('keys').append(h('button', { type: 'button', 'aria-label': k === 'erase' ? 'Delete digit' : k === '.' ? 'Decimal point' : k, onclick: () => press(k) },
+    k === 'erase' ? icon(k) : k));
 }
+$('sheet-cancel').addEventListener('click', closeSheet);
+$('sheet-save').addEventListener('click', logEntry);
+
+function openSheet(name) {
+  if (sheet.open) return;
+  clearFlash();
+  bucket = name;
+  typed = '';
+  kind = 'Spent';
+  openedAt = performance.now();
+  renderSheet();
+  sheet.showModal();
+  sheet.focus();
+}
+
+function closeSheet() {
+  if (!sheet.open || closing) return;
+  closing = true;
+  sheet.classList.add('closing');
+  setTimeout(() => sheet.close(), 220); // as long as the slide in style.css
+}
+sheet.addEventListener('close', () => {
+  closing = false;
+  bucket = null;
+  sheet.classList.remove('closing', 'dragging');
+  sheet.style.removeProperty('--drag');
+});
 
 function press(k) {
-  if (flashNow) clearFlash();
-  if (k === '⌫') typed = typed.slice(0, -1);
+  if (closing) return;
+  if (k === 'erase') typed = typed.slice(0, -1);
   else if (k === '.') typed = typed.includes('.') ? typed : (typed || '0') + '.';
   else {
     const next = typed === '0' ? k : typed + k;
     if (/^\d{1,6}(\.\d{0,2})?$/.test(next)) typed = next;
   }
-  renderHome();
+  renderSheet();
 }
 
-document.addEventListener('keydown', (e) => {
-  if ($('home').hidden || $('dialog').open || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (/^[0-9.]$/.test(e.key)) press(e.key);
-  else if (e.key === 'Backspace') press('⌫');
-  else if (e.key === 'Escape') { typed = ''; renderHome(); }
-});
-
-function tapRow(bucket) {
+function renderSheet() {
   const amount = parseAmount(typed);
-  if (!amount) {
-    location.hash = `#/bucket/${encodeURIComponent(bucket)}`;
-    return;
-  }
+  const month = monthOf(today());
+  const b = bucketMonth(state(), bucket, month, amount ? { date: today(), amount, bucket, type: kind } : undefined);
+
+  $('sheet-name').textContent = bucket;
+  $('sheet-entries').setAttribute('href', `#/bucket/${encodeURIComponent(bucket)}`);
+  $('amount').textContent = `₪${typed || '0'}`;
+  $('amount').classList.toggle('empty', !typed);
+  $('after').textContent = `${b.left === null ? `${money(b.spent)} spent` : `${money(Math.abs(b.left))} ${b.over ? 'over' : 'left'}`}${amount ? ' after this' : ''}`;
+  $('after').classList.toggle('is-over', b.over);
+  for (const t of $('types').children) t.setAttribute('aria-pressed', String(t.dataset.type === kind));
+  $('sheet-save').disabled = !amount;
+}
+
+function logEntry() {
+  const amount = parseAmount(typed);
+  if (!amount || bucket === null || closing) return;
   const entry = { id: newId(), date: today(), amount, bucket, type: kind, note: '' };
-  typed = '';
-  kind = 'Spent';
+  closeSheet();
   commit(put(entry));
-  const where = bucket || 'no bucket';
-  const said = { Spent: `${money(amount)} on ${where}`, Received: `${money(amount)} added to ${where}`, Lost: `${money(amount)} lost from ${where}` };
-  flash(bucket ? said[entry.type] : `${money(amount)} ${entry.type.toLowerCase()}, no bucket`, [
+  flash(entry.type === 'Received' ? `${money(amount)} added to ${bucket}` : `${money(amount)} on ${bucket}`, [
     ['Add note', () => editEntry(entry, true)],
     ['Undo', () => { commit(del(entry.id)); flash('Removed.'); }],
   ]);
 }
 
-function renderHome() {
-  const s = state();
-  const month = monthOf(today());
-  const amount = parseAmount(typed);
+// A real keyboard works too. Enter on a focused button presses that button instead.
+document.addEventListener('keydown', (e) => {
+  if (!sheet.open || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^[0-9.,]$/.test(e.key)) press(e.key.replace(',', '.'));
+  else if (e.key === 'Backspace') press('erase');
+  else if (e.key === 'Enter' && e.target === sheet) logEntry();
+});
+sheet.addEventListener('cancel', (e) => { e.preventDefault(); closeSheet(); });
 
-  $('home-title').textContent = !amount ? `Left in ${monthName(month)}`
-    : kind === 'Spent' ? 'What was it for?' : 'Which bucket?';
-  $('home-status').textContent = statusText();
-  $('amount').textContent = `₪${typed || '0'}`;
-  $('amount').classList.toggle('empty', !typed);
-  for (const b of $('types').children) b.setAttribute('aria-pressed', String(b.dataset.type === kind));
-
-  // Extra or lost money does not have to belong to a bucket.
-  const names = amount && kind !== 'Spent' ? [...s.buckets, NO_BUCKET] : s.buckets;
-  for (const [name, el] of rowEls) if (!names.includes(name)) { el.remove(); rowEls.delete(name); }
-  names.forEach((name, i) => {
-    let el = rowEls.get(name);
-    if (!el) {
-      el = h('button', { type: 'button', class: 'row', onclick: () => tapRow(name) },
-        h('span', { class: 'name', dir: 'auto' }, name || 'No bucket, just record it'), h('span', { class: 'sum' }));
-      rowEls.set(name, el);
-    }
-    if ($('rows').children[i] !== el) $('rows').insertBefore(el, $('rows').children[i] || null);
-    if (name === NO_BUCKET) return;
-
-    const extra = amount ? { date: today(), amount, bucket: name, type: kind } : undefined;
-    const now = bucketMonth(s, name, month);
-    const then = extra ? bucketMonth(s, name, month, extra) : now;
-    el.style.setProperty('--share', then.share);
-    el.classList.toggle('over', now.over && then.over); // turns blue again if this would fix it
-    el.classList.toggle('will-over', then.over);
-    el.lastChild.replaceChildren(...sumParts(then));
-  });
+/** True when a click landed on the dimmed page around a dialog, not on the dialog's own padding. */
+function isOutside(el, e) {
+  if (e.target !== el) return false;
+  const r = el.getBoundingClientRect();
+  return e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right;
 }
 
-function sumParts(b) {
-  if (b.left === null) return [money(b.spent), h('small', null, 'spent')];
-  return b.over ? [money(-b.left), h('small', null, 'over')] : [money(b.left), h('small', null, 'left')];
+// Swipe down to cancel. Keys need a longer pull, so a sloppy tap still types.
+let drag = null;
+let swallowClick = false;
+sheet.addEventListener('pointerdown', (e) => {
+  swallowClick = false;
+  if (!e.isPrimary || closing || isOutside(sheet, e)) return;
+  drag = { id: e.pointerId, y: e.clientY, x: e.clientX, slop: e.target.closest('.keys') ? 22 : 8, at: e.timeStamp, by: 0, on: false };
+});
+sheet.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dy = e.clientY - drag.y;
+  if (!drag.on) {
+    if (dy < drag.slop || dy < Math.abs(e.clientX - drag.x)) return;
+    drag.on = true;
+    sheet.setPointerCapture(drag.id);
+    sheet.classList.add('dragging');
+  }
+  drag.by = Math.max(0, dy);
+  sheet.style.setProperty('--drag', `${drag.by}px`);
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { on, by, at } = drag;
+  drag = null;
+  if (!on) return;
+  swallowClick = true;
+  sheet.classList.remove('dragging');
+  const flicked = by > 40 && by / (e.timeStamp - at) > 0.5;
+  if (e.type === 'pointerup' && (by > 110 || flicked)) closeSheet();
+  else sheet.style.removeProperty('--drag');
 }
+sheet.addEventListener('pointerup', endDrag);
+sheet.addEventListener('pointercancel', endDrag);
+sheet.addEventListener('click', (e) => {
+  if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); return; }
+  // The second half of a double tap on a card must not close the pad it just opened.
+  if (isOutside(sheet, e) && performance.now() - openedAt > 350) closeSheet();
+}, true);
 
 /* ---------- Pages ---------- */
 
@@ -262,7 +360,7 @@ function byDay(entries, showBucket) {
   return days.flatMap((d) => [h('h2', null, dayName(d)), entryLines(entries.filter((e) => e.date === d), showBucket)]);
 }
 
-const back = (href, label) => h('a', { class: 'back', href }, label);
+const back = (href, label) => h('a', { class: 'back', href }, icon('left'), label);
 
 function monthPage(month) {
   const s = state();
@@ -274,9 +372,9 @@ function monthPage(month) {
   return [
     back('#/', 'Back to today'),
     h('div', { class: 'stepper' },
-      h('button', { type: 'button', 'aria-label': 'Previous month', disabled: month <= months[0], onclick: go(-1) }, '‹'),
+      h('button', { type: 'button', 'aria-label': 'Previous month', disabled: month <= months[0], onclick: go(-1) }, icon('left')),
       h('h1', null, monthYear(month)),
-      h('button', { type: 'button', 'aria-label': 'Next month', disabled: month >= months[months.length - 1], onclick: go(1) }, '›')),
+      h('button', { type: 'button', 'aria-label': 'Next month', disabled: month >= months[months.length - 1], onclick: go(1) }, icon('right'))),
     h('dl', { class: 'totals' },
       [['Spent', t.spent], ['Received', t.received], ['Lost', t.lost]].map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, money(v))))),
     h('h2', null, 'Buckets'),
@@ -295,6 +393,11 @@ function spentOf(b) {
   return b.received ? `${limit}, plus ${money(b.received)} received` : limit;
 }
 
+function sumParts(b) {
+  if (b.left === null) return [money(b.spent), h('small', null, 'spent')];
+  return b.over ? [money(-b.left), h('small', null, 'over')] : [money(b.left), h('small', null, 'left')];
+}
+
 function bucketPage(name, month) {
   const s = state();
   if (!s.buckets.includes(name)) return [back('#/', 'Back to today'), h('h1', null, 'This bucket is not in the Limits tab')];
@@ -309,7 +412,7 @@ function bucketPage(name, month) {
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: () => editLimit(name, month) }, 'Change limit'),
       h('button', { type: 'button', class: 'btn', onclick: () => editSpent(name, month) }, 'Set amount spent')),
-    ...(entries.length ? byDay(entries, false) : [h('h2', null, 'Entries'), h('p', { class: 'quiet' }, 'Nothing here yet. Type an amount on the first screen, then tap this bucket.')]),
+    ...(entries.length ? byDay(entries, false) : [h('h2', null, 'Entries'), h('p', { class: 'quiet' }, 'Nothing here yet. Tap this bucket on the first screen to log something.')]),
   ];
 }
 
@@ -387,7 +490,7 @@ function connectPage() {
 /* ---------- Dialogs ---------- */
 
 const dialog = $('dialog');
-dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+dialog.addEventListener('click', (e) => { if (isOutside(dialog, e)) dialog.close(); });
 
 function openDialog(title, fields, onsave, { saveLabel = 'Save', extra } = {}) {
   const error = h('p', { class: 'error', role: 'alert' });
@@ -495,7 +598,11 @@ function render() {
   const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
   const month = (m) => (isMonth(m) ? m : monthOf(today()));
 
-  if (home) renderHome();
+  if (!home && sheet.open) sheet.close();
+  if (home) {
+    renderHome();
+    if (sheet.open && !closing) renderSheet();
+  }
   // The connect form is left alone once shown, so a background sync cannot wipe what is being typed.
   else if (name !== 'connect' || shown !== 'connect') {
     const parts = name === 'month' ? monthPage(month(a))
