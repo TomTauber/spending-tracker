@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Spending">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#dbe5f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c1534" media="(prefers-color-scheme: dark)">
+  <title>Spending</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main id="home" class="home" hidden>
+    <header class="top">
+      <h1 id="home-title"></h1>
+      <nav>
+        <a href="#/month">History</a>
+        <a href="#/settings">Settings</a>
+      </nav>
+    </header>
+    <p id="home-status" class="status" role="status"></p>
+    <div id="rows" class="rows"></div>
+    <section class="till" aria-label="Log an amount">
+      <div class="strip">
+        <div id="entry-line" class="entry-line">
+          <div id="types" class="types" role="group" aria-label="Kind of entry"></div>
+          <output id="amount" class="amount"></output>
+        </div>
+        <div id="home-flash" class="flash" role="status" hidden></div>
+      </div>
+      <div id="keys" class="keys"></div>
+    </section>
+  </main>
+  <main id="page" class="page" hidden></main>
+  <div id="page-flash" class="flash floating" role="status" hidden></div>
+  <dialog id="dialog"></dialog>
+  <noscript>This app needs JavaScript.</noscript>
+</body>
+</html>
